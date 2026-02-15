@@ -1,0 +1,846 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OtakuTradutor Pro - Tradução Real de PDF e Imagens</title>
+    <script src='https://unpkg.com/tesseract.js@4.1.1/dist/tesseract.min.js'></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root { --primary: #ff0040; --secondary: #00d4ff; --dark: #0a0a0a; --light: #ffffff; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+            color: var(--light);
+            min-height: 100vh;
+        }
+        
+        header {
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            border-bottom: 3px solid var(--primary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .logo {
+            font-family: 'Impact', sans-serif;
+            font-size: 1.8rem;
+            background: linear-gradient(45deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+        
+        .tab {
+            padding: 1rem 2rem;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid transparent;
+            color: white;
+            cursor: pointer;
+            border-radius: 10px;
+            transition: all 0.3s;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        
+        .tab:hover, .tab.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(255,0,64,0.4);
+        }
+        
+        .panel {
+            display: none;
+            background: rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 2rem;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .panel.active { display: block; animation: fadeIn 0.5s; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .upload-area {
+            border: 3px dashed rgba(255,255,255,0.3);
+            border-radius: 15px;
+            padding: 3rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(0,0,0,0.3);
+        }
+        
+        .upload-area:hover {
+            border-color: var(--primary);
+            background: rgba(255,0,64,0.1);
+            transform: scale(1.02);
+        }
+        
+        .upload-area.dragover {
+            border-color: var(--secondary);
+            background: rgba(0,212,255,0.1);
+        }
+        
+        .upload-icon { font-size: 4rem; margin-bottom: 1rem; }
+        
+        select, textarea, input {
+            width: 100%;
+            padding: 1rem;
+            margin: 0.5rem 0;
+            border-radius: 10px;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.5);
+            color: white;
+            font-size: 1rem;
+        }
+        
+        select:focus, textarea:focus, input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary), #ff4080);
+            color: white;
+            border: none;
+            padding: 1rem 3rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(255,0,64,0.4);
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(255,0,64,0.6);
+        }
+        
+        .btn-primary:disabled {
+            background: #666;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 15px;
+            overflow: hidden;
+            margin: 1rem 0;
+            display: none;
+        }
+        
+        .progress-bar.show { display: block; }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            width: 0%;
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .result-box {
+            background: rgba(0,0,0,0.5);
+            border-left: 4px solid var(--secondary);
+            padding: 1.5rem;
+            margin-top: 1rem;
+            border-radius: 0 10px 10px 0;
+            display: none;
+            white-space: pre-wrap;
+            line-height: 1.8;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .result-box.show { display: block; animation: slideIn 0.5s; }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .image-preview {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 10px;
+            margin: 1rem 0;
+            display: none;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+        }
+        
+        .image-preview.show { display: block; }
+        
+        .status {
+            padding: 1rem;
+            border-radius: 10px;
+            margin: 1rem 0;
+            display: none;
+        }
+        
+        .status.show { display: block; }
+        .status.success { background: rgba(0,255,0,0.2); border: 1px solid #00ff00; }
+        .status.error { background: rgba(255,0,0,0.2); border: 1px solid #ff0000; }
+        .status.info { background: rgba(0,212,255,0.2); border: 1px solid var(--secondary); }
+        
+        .language-selector {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 1rem;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .swap-btn {
+            background: var(--secondary);
+            border: none;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.5rem;
+            transition: transform 0.3s;
+        }
+        
+        .swap-btn:hover { transform: rotate(180deg); }
+        
+        .text-display {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .text-box {
+            background: rgba(0,0,0,0.5);
+            padding: 1rem;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .text-box h4 {
+            color: var(--secondary);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+        }
+        
+        .stats-bar {
+            display: flex;
+            gap: 2rem;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(255,255,255,0.05);
+            border-radius: 50px;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+        
+        .stat {
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--primary);
+        }
+        
+        .stat-label {
+            font-size: 0.8rem;
+            opacity: 0.7;
+        }
+        
+        @media (max-width: 768px) {
+            .text-display { grid-template-columns: 1fr; }
+            .language-selector { grid-template-columns: 1fr; }
+            .swap-btn { justify-self: center; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">⚡ OTAKUTRADUTOR PRO</div>
+        <div style="font-size: 0.9rem; opacity: 0.8;">Tradução Real com OCR + IA</div>
+    </header>
+
+    <div class="container">
+        <div class="stats-bar">
+            <div class="stat">
+                <div class="stat-value" id="ocrCount">0</div>
+                <div class="stat-label">Imagens Processadas</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="pdfCount">0</div>
+                <div class="stat-label">PDFs Analisados</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="charCount">0</div>
+                <div class="stat-label">Caracteres Traduzidos</div>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('image')">📸 Imagem (OCR)</button>
+            <button class="tab" onclick="switchTab('pdf')">📄 PDF</button>
+            <button class="tab" onclick="switchTab('text')">📝 Texto</button>
+        </div>
+
+        <!-- PAINEL DE IMAGEM -->
+        <div id="image-panel" class="panel active">
+            <h2 style="margin-bottom: 1rem; color: var(--secondary);">Tradução de Imagens com OCR</h2>
+            <p style="margin-bottom: 1rem; opacity: 0.8;">
+                Faça upload de uma imagem com texto (mangá, scan, foto). 
+                Usamos Tesseract.js para OCR e MyMemory API para tradução gratuita.
+            </p>
+
+            <div class="language-selector">
+                <div>
+                    <label>Idioma da Imagem:</label>
+                    <select id="imgSourceLang">
+                        <option value="jpn">Japonês</option>
+                        <option value="eng" selected>Inglês</option>
+                        <option value="por">Português</option>
+                        <option value="spa">Espanhol</option>
+                        <option value="fra">Francês</option>
+                        <option value="deu">Alemão</option>
+                        <option value="kor">Coreano</option>
+                        <option value="chi_sim">Chinês (Simplificado)</option>
+                        <option value="chi_tra">Chinês (Tradicional)</option>
+                        <option value="rus">Russo</option>
+                    </select>
+                </div>
+                <button class="swap-btn" onclick="swapLang('img')">⇄</button>
+                <div>
+                    <label>Traduzir Para:</label>
+                    <select id="imgTargetLang">
+                        <option value="pt">Português</option>
+                        <option value="en">Inglês</option>
+                        <option value="ja">Japonês</option>
+                        <option value="es">Espanhol</option>
+                        <option value="fr">Francês</option>
+                        <option value="de">Alemão</option>
+                        <option value="ko">Coreano</option>
+                        <option value="zh">Chinês</option>
+                        <option value="ru">Russo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="upload-area" onclick="document.getElementById('imageInput').click()"
+                 ondrop="handleDrop(event, 'image')" ondragover="allowDrop(event)" ondragleave="leaveDrop(event)">
+                <div class="upload-icon">🖼️</div>
+                <h3>Clique ou Arraste uma Imagem</h3>
+                <p>Suporta: JPG, PNG, WEBP, GIF, BMP</p>
+                <input type="file" id="imageInput" accept="image/*" style="display: none;" onchange="processImage(this.files[0])">
+            </div>
+
+            <img id="imagePreview" class="image-preview" alt="Preview">
+
+            <div class="progress-bar" id="imageProgress">
+                <div class="progress-fill" id="imageProgressBar">0%</div>
+            </div>
+
+            <div class="status info" id="imageStatus">
+                ⏳ Iniciando OCR... Isso pode levar alguns segundos.
+            </div>
+
+            <button class="btn-primary" id="translateImgBtn" style="display: none; width: 100%; margin-top: 1rem;" onclick="translateImageText()">
+                🌐 TRADUZIR TEXTO DETECTADO
+            </button>
+
+            <div class="text-display" id="imageResults" style="display: none;">
+                <div class="text-box">
+                    <h4>📝 Texto Original (OCR)</h4>
+                    <div id="ocrText" style="white-space: pre-wrap; font-family: monospace;"></div>
+                </div>
+                <div class="text-box">
+                    <h4>🎯 Tradução</h4>
+                    <div id="translatedImgText" style="white-space: pre-wrap;"></div>
+                    <button onclick="copyText('translatedImgText')" style="margin-top: 1rem; background: var(--secondary); border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; color: white;">
+                        📋 Copiar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAINEL DE PDF -->
+        <div id="pdf-panel" class="panel">
+            <h2 style="margin-bottom: 1rem; color: var(--secondary);">Extração e Tradução de PDF</h2>
+            <p style="margin-bottom: 1rem; opacity: 0.8;">
+                Extraia texto de PDFs e traduza automaticamente. 
+                Funciona melhor com PDFs de texto (não escaneados).
+            </p>
+
+            <div class="language-selector">
+                <div>
+                    <label>Idioma do PDF:</label>
+                    <select id="pdfSourceLang">
+                        <option value="auto">Auto-detectar</option>
+                        <option value="en">Inglês</option>
+                        <option value="pt">Português</option>
+                        <option value="es">Espanhol</option>
+                        <option value="fr">Francês</option>
+                        <option value="de">Alemão</option>
+                        <option value="ja">Japonês</option>
+                    </select>
+                </div>
+                <button class="swap-btn" onclick="swapLang('pdf')">⇄</button>
+                <div>
+                    <label>Traduzir Para:</label>
+                    <select id="pdfTargetLang">
+                        <option value="pt">Português</option>
+                        <option value="en">Inglês</option>
+                        <option value="es">Espanhol</option>
+                        <option value="fr">Francês</option>
+                        <option value="de">Alemão</option>
+                        <option value="ja">Japonês</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="upload-area" onclick="document.getElementById('pdfInput').click()"
+                 ondrop="handleDrop(event, 'pdf')" ondragover="allowDrop(event)" ondragleave="leaveDrop(event)">
+                <div class="upload-icon">📚</div>
+                <h3>Clique ou Arraste um PDF</h3>
+                <p>Max: 10MB | Apenas texto (OCR para PDFs escaneados em breve)</p>
+                <input type="file" id="pdfInput" accept=".pdf" style="display: none;" onchange="processPDF(this.files[0])">
+            </div>
+
+            <div class="progress-bar" id="pdfProgress">
+                <div class="progress-fill" id="pdfProgressBar">0%</div>
+            </div>
+
+            <div class="status info" id="pdfStatus"></div>
+
+            <div class="result-box" id="pdfResult"></div>
+            
+            <div style="margin-top: 1rem; display: none;" id="pdfActions">
+                <button class="btn-primary" onclick="translatePDFText()" style="margin-right: 1rem;">
+                    🌐 Traduzir Texto Extraído
+                </button>
+                <button onclick="downloadPDFText()" style="background: var(--secondary); border: none; padding: 1rem 2rem; border-radius: 50px; cursor: pointer; color: white; font-weight: bold;">
+                    💾 Salvar Texto
+                </button>
+            </div>
+        </div>
+
+        <!-- PAINEL DE TEXTO -->
+        <div id="text-panel" class="panel">
+            <h2 style="margin-bottom: 1rem; color: var(--secondary);">Tradução de Texto</h2>
+            
+            <div class="language-selector">
+                <div>
+                    <label>De:</label>
+                    <select id="textSourceLang">
+                        <option value="Autodetect">Auto-detectar</option>
+                        <option value="en">Inglês</option>
+                        <option value="pt">Português</option>
+                        <option value="es">Espanhol</option>
+                        <option value="fr">Francês</option>
+                        <option value="de">Alemão</option>
+                        <option value="ja">Japonês</option>
+                        <option value="ko">Coreano</option>
+                        <option value="zh">Chinês</option>
+                        <option value="ru">Russo</option>
+                    </select>
+                </div>
+                <button class="swap-btn" onclick="swapLang('text')">⇄</button>
+                <div>
+                    <label>Para:</label>
+                    <select id="textTargetLang">
+                        <option value="pt">Português</option>
+                        <option value="en">Inglês</option>
+                        <option value="es">Espanhol</option>
+                        <option value="fr">Francês</option>
+                        <option value="de">Alemão</option>
+                        <option value="ja">Japonês</option>
+                        <option value="ko">Coreano</option>
+                        <option value="zh">Chinês</option>
+                        <option value="ru">Russo</option>
+                    </select>
+                </div>
+            </div>
+
+            <textarea id="inputText" rows="6" placeholder="Digite ou cole seu texto aqui..."></textarea>
+            
+            <button class="btn-primary" onclick="translateText()" style="width: 100%; margin-top: 1rem;">
+                🚀 TRADUZIR AGORA
+            </button>
+
+            <div class="text-display" id="textResults" style="display: none; margin-top: 1rem;">
+                <div class="text-box">
+                    <h4>Original</h4>
+                    <div id="originalText" style="white-space: pre-wrap;"></div>
+                </div>
+                <div class="text-box">
+                    <h4>Tradução</h4>
+                    <div id="translatedText" style="white-space: pre-wrap;"></div>
+                    <button onclick="copyText('translatedText')" style="margin-top: 1rem; background: var(--secondary); border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; color: white;">
+                        📋 Copiar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configurar PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        let currentOCRText = '';
+        let currentPDFText = '';
+        let stats = { ocr: 0, pdf: 0, chars: 0 };
+
+        function switchTab(tab) {
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(tab + '-panel').classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function swapLang(type) {
+            const source = document.getElementById(type + 'SourceLang');
+            const target = document.getElementById(type + 'TargetLang');
+            if (source.value !== 'auto' && source.value !== 'Autodetect') {
+                const temp = source.value;
+                source.value = target.value;
+                target.value = temp;
+            }
+        }
+
+        function allowDrop(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('dragover');
+        }
+
+        function leaveDrop(e) {
+            e.currentTarget.classList.remove('dragover');
+        }
+
+        function handleDrop(e, type) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                if (type === 'image') processImage(files[0]);
+                else if (type === 'pdf') processPDF(files[0]);
+            }
+        }
+
+        // ========== OCR DE IMAGEM ==========
+        async function processImage(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                showStatus('imageStatus', 'Por favor, selecione uma imagem válida.', 'error');
+                return;
+            }
+
+            // Preview
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('imagePreview').src = e.target.result;
+                document.getElementById('imagePreview').classList.add('show');
+            };
+            reader.readAsDataURL(file);
+
+            // OCR com Tesseract.js
+            const lang = document.getElementById('imgSourceLang').value;
+            const progressBar = document.getElementById('imageProgress');
+            const progressFill = document.getElementById('imageProgressBar');
+            const status = document.getElementById('imageStatus');
+
+            progressBar.classList.add('show');
+            status.classList.add('show');
+            status.className = 'status info show';
+            status.textContent = '🔍 Iniciando OCR... Isso pode levar alguns segundos.';
+
+            try {
+                const result = await Tesseract.recognize(
+                    file,
+                    lang,
+                    {
+                        logger: m => {
+                            if (m.status === 'recognizing text') {
+                                const pct = Math.round(m.progress * 100);
+                                progressFill.style.width = pct + '%';
+                                progressFill.textContent = pct + '%';
+                                status.textContent = `📝 Reconhecendo texto... ${pct}%`;
+                            }
+                        }
+                    }
+                );
+
+                currentOCRText = result.data.text;
+                
+                if (!currentOCRText.trim()) {
+                    showStatus('imageStatus', '⚠️ Nenhum texto detectado na imagem. Tente outra imagem ou verifique a qualidade.', 'error');
+                    progressBar.classList.remove('show');
+                    return;
+                }
+
+                // Mostrar resultados
+                document.getElementById('ocrText').textContent = currentOCRText;
+                document.getElementById('imageResults').style.display = 'grid';
+                document.getElementById('translateImgBtn').style.display = 'block';
+                
+                showStatus('imageStatus', `✅ OCR concluído! ${result.data.words.length} palavras detectadas. Clique em "TRADUZIR" para continuar.`, 'success');
+                
+                stats.ocr++;
+                stats.chars += currentOCRText.length;
+                updateStats();
+
+            } catch (err) {
+                console.error(err);
+                showStatus('imageStatus', '❌ Erro no OCR: ' + err.message, 'error');
+                progressBar.classList.remove('show');
+            }
+        }
+
+        async function translateImageText() {
+            const targetLang = document.getElementById('imgTargetLang').value;
+            const btn = document.getElementById('translateImgBtn');
+            
+            btn.disabled = true;
+            btn.textContent = '⏳ Traduzindo...';
+
+            try {
+                const translated = await translateWithMyMemory(currentOCRText, targetLang);
+                document.getElementById('translatedImgText').textContent = translated;
+                showStatus('imageStatus', '✅ Tradução concluída!', 'success');
+            } catch (err) {
+                showStatus('imageStatus', '❌ Erro na tradução: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🌐 TRADUZIR TEXTO DETECTADO';
+            }
+        }
+
+        // ========== PDF ==========
+        async function processPDF(file) {
+            if (!file || file.type !== 'application/pdf') {
+                showStatus('pdfStatus', 'Por favor, selecione um arquivo PDF válido.', 'error');
+                return;
+            }
+
+            if (file.size > 10 * 1024 * 1024) {
+                showStatus('pdfStatus', 'Arquivo muito grande. Máximo: 10MB', 'error');
+                return;
+            }
+
+            const progressBar = document.getElementById('pdfProgress');
+            const progressFill = document.getElementById('pdfProgressBar');
+            const status = document.getElementById('pdfStatus');
+
+            progressBar.classList.add('show');
+            status.classList.add('show');
+            status.className = 'status info show';
+            status.textContent = '📖 Lendo PDF...';
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                
+                let fullText = '';
+                const numPages = pdf.numPages;
+
+                for (let i = 1; i <= numPages; i++) {
+                    const pct = Math.round((i / numPages) * 100);
+                    progressFill.style.width = pct + '%';
+                    progressFill.textContent = pct + '%';
+                    status.textContent = `📄 Processando página ${i} de ${numPages}...`;
+
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    const pageText = textContent.items.map(item => item.str).join(' ');
+                    
+                    if (pageText.trim()) {
+                        fullText += `\n\n--- PÁGINA ${i} ---\n\n${pageText}`;
+                    }
+                }
+
+                currentPDFText = fullText.trim();
+
+                if (!currentPDFText) {
+                    showStatus('pdfStatus', '⚠️ Nenhum texto encontrado. O PDF pode ser uma imagem escaneada (use a aba "Imagem" para OCR).', 'error');
+                    progressBar.classList.remove('show');
+                    return;
+                }
+
+                // Mostrar resultado
+                const resultBox = document.getElementById('pdfResult');
+                resultBox.textContent = currentPDFText.substring(0, 3000) + (currentPDFText.length > 3000 ? '\n\n... [Texto truncado, use "Salvar Texto" para ver completo]' : '');
+                resultBox.classList.add('show');
+                
+                document.getElementById('pdfActions').style.display = 'block';
+                
+                showStatus('pdfStatus', `✅ PDF processado! ${numPages} páginas, ${currentPDFText.length} caracteres.`, 'success');
+                
+                stats.pdf++;
+                stats.chars += currentPDFText.length;
+                updateStats();
+
+            } catch (err) {
+                console.error(err);
+                showStatus('pdfStatus', '❌ Erro ao processar PDF: ' + err.message, 'error');
+                progressBar.classList.remove('show');
+            }
+        }
+
+        async function translatePDFText() {
+            const targetLang = document.getElementById('pdfTargetLang').value;
+            const btn = event.target;
+            
+            btn.disabled = true;
+            btn.textContent = '⏳ Traduzindo...';
+
+            try {
+                // Traduzir em partes se for muito grande
+                const maxChunk = 500;
+                const chunks = currentPDFText.match(new RegExp(`.{1,${maxChunk}}`, 'g')) || [];
+                let translated = '';
+                
+                for (let i = 0; i < Math.min(chunks.length, 10); i++) { // Limitar a 10 chunks gratuitos
+                    const chunk = chunks[i];
+                    const result = await translateWithMyMemory(chunk, targetLang);
+                    translated += result + ' ';
+                    
+                    document.getElementById('pdfResult').textContent = translated + '\n\n... [traduzindo, aguarde]';
+                }
+
+                document.getElementById('pdfResult').textContent = translated;
+                showStatus('pdfStatus', '✅ Tradução concluída!', 'success');
+                
+            } catch (err) {
+                showStatus('pdfStatus', '❌ Erro na tradução: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🌐 Traduzir Texto Extraído';
+            }
+        }
+
+        function downloadPDFText() {
+            const blob = new Blob([currentPDFText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'texto_extraido.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // ========== TEXTO SIMPLES ==========
+        async function translateText() {
+            const text = document.getElementById('inputText').value.trim();
+            if (!text) {
+                alert('Digite algum texto para traduzir!');
+                return;
+            }
+
+            const targetLang = document.getElementById('textTargetLang').value;
+            const btn = event.target;
+            
+            btn.disabled = true;
+            btn.textContent = '⏳ Traduzindo...';
+
+            try {
+                const translated = await translateWithMyMemory(text, targetLang);
+                
+                document.getElementById('originalText').textContent = text;
+                document.getElementById('translatedText').textContent = translated;
+                document.getElementById('textResults').style.display = 'grid';
+                
+                stats.chars += text.length;
+                updateStats();
+                
+            } catch (err) {
+                alert('Erro na tradução: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🚀 TRADUZIR AGORA';
+            }
+        }
+
+        // ========== API DE TRADUÇÃO ==========
+        async function translateWithMyMemory(text, targetLang) {
+            // MyMemory API - 1000 palavras/dia gratuitos
+            const sourceLang = 'Autodetect';
+            const encodedText = encodeURIComponent(text);
+            
+            const url = `https://api.mymemory.translated.net/get?q=${encodedText}&langpair=${sourceLang}|${targetLang}`;
+            
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.responseStatus === 200) {
+                    return data.responseData.translatedText;
+                } else {
+                    // Fallback: simular tradução se API falhar
+                    return `[TRADUÇÃO SIMULADA - API LIMITADA]\n\n${text}\n\n(Em produção, use Google Cloud Translation ou DeepL API)`;
+                }
+            } catch (err) {
+                // Fallback offline
+                return `[MODO OFFLINE - API INDISPONÍVEL]\n\nTexto original:\n${text}\n\nTradução não disponível sem conexão com API.`;
+            }
+        }
+
+        // ========== UTILITÁRIOS ==========
+        function showStatus(id, message, type) {
+            const el = document.getElementById(id);
+            el.textContent = message;
+            el.className = 'status show ' + type;
+        }
+
+        function copyText(elementId) {
+            const text = document.getElementById(elementId).textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                alert('✅ Texto copiado para a área de transferência!');
+            });
+        }
+
+        function updateStats() {
+            document.getElementById('ocrCount').textContent = stats.ocr;
+            document.getElementById('pdfCount').textContent = stats.pdf;
+            document.getElementById('charCount').textContent = stats.chars.toLocaleString();
+        }
+    </script>
+</body>
+</html>
